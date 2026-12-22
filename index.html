@@ -715,6 +715,17 @@ footer strong { color:rgba(255,255,255,0.7); }
   white-space:nowrap;
 }
 
+/* HORARIOS DE FIESTAS */
+.hf-card { max-width:680px; margin:0 auto 2rem; background:var(--card-bg); border:1px solid var(--card-border); border-radius:16px; overflow:hidden; box-shadow:0 2px 12px rgba(12,68,124,0.08); }
+.hf-head { background:linear-gradient(120deg,#042C53 0%,#0C447C 60%,#185FA5 100%); color:#fff; padding:0.9rem 1.25rem; font-size:1rem; font-weight:700; }
+.hf-grupo { padding:0.8rem 1.25rem 0.35rem; font-size:0.8rem; font-weight:700; color:var(--text-main); }
+.hf-fila { display:grid; grid-template-columns:1.4fr 1.3fr 1.2fr; gap:4px 12px; align-items:center; padding:0.65rem 1.25rem; border-top:1px solid var(--card-border); font-size:0.88rem; color:var(--text-sub); }
+.hf-tec { font-weight:700; color:var(--text-main); }
+.hf-fila.activo { background:rgba(74,222,128,0.18); }
+.hf-ahora { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:10px; background:#1a7a2e; color:#fff; font-size:0.68rem; font-weight:700; white-space:nowrap; }
+.hf-nota { padding:0.9rem 1.25rem; font-size:0.9rem; line-height:1.5; color:var(--text-main); }
+@media(max-width:640px){ .hf-fila{grid-template-columns:1fr 1fr;} .hf-tec{grid-column:1/-1;} }
+
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
@@ -811,6 +822,7 @@ footer strong { color:rgba(255,255,255,0.7); }
   </div>
   <div class="content-area">
   <div id="tab-tgu" class="tab-panel">
+    <div id="horarios-tgu"></div>
     
     <div class="tarjetas-header">
       <h3>
@@ -916,6 +928,10 @@ footer strong { color:rgba(255,255,255,0.7); }
 
   <!-- TAB SPS -->
   <div id="tab-sps" class="tab-panel" style="display:none">
+    <div id="horarios-sps" class="hf-card">
+      <div class="hf-head">Horarios de Navidad y Año Nuevo — San Pedro Sula</div>
+      <div class="hf-nota"><strong>Luis Romero</strong> y <strong>Jorge Maldonado</strong> estarán a disposición para atender cualquier incidente en la zona.</div>
+    </div>
     
     <div class="tarjetas-header">
       <h3>
@@ -2834,6 +2850,48 @@ function seleccionarEquipo(slug, btn){
   pdfBtns.style.display = 'flex';
 }
 
+/* ════════ HORARIOS DE FIESTAS — editar aquí ════════
+   dias: fechas del turno de día, con horas de inicio y fin (24 h)
+   desde/hasta: turno nocturno (4PM–7AM y fines de semana); el relevo es a las 4:00 PM */
+const HORARIOS_FIESTAS = [
+  { grupo:"Navidad", filas:[
+    { fecha:"Jue 24 y vie 25 dic", hora:"7:00 a. m. – 12:00 m.", tecnico:"Donaldo Galeas", dias:["2026-12-24","2026-12-25"], ini:7,  fin:12 },
+    { fecha:"Jue 24 y vie 25 dic", hora:"12:00 m. – 4:00 p. m.", tecnico:"Harold Ortez",   dias:["2026-12-24","2026-12-25"], ini:12, fin:16 },
+    { fecha:"Sáb 19 – sáb 26 dic", hora:"Turno nocturno",        tecnico:"Harold Ortez",   desde:"2026-12-19T16:00", hasta:"2026-12-26T16:00" },
+  ]},
+  { grupo:"Año Nuevo", filas:[
+    { fecha:"Lun 28 dic",          hora:"7:00 a. m. – 4:00 p. m.", tecnico:"Yesther Amaya",   dias:["2026-12-28"], ini:7, fin:16 },
+    { fecha:"Mar 29 – jue 31 dic", hora:"7:00 a. m. – 4:00 p. m.", tecnico:"Harold Ortez",    dias:["2026-12-29","2026-12-30","2026-12-31"], ini:7, fin:16 },
+    { fecha:"Sáb 26 dic – sáb 2 ene", hora:"Turno nocturno",       tecnico:"Virgilio Santos", desde:"2026-12-26T16:00", hasta:"2027-01-02T16:00" },
+  ]},
+];
+const HORARIOS_OCULTAR = "2027-01-03T00:00"; /* después de esta fecha la sección desaparece */
+let horariosHTML = null;
+
+function turnoFiestaActivo(f, now){
+  const h = now.getHours();
+  if(f.dias){
+    const hoy = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+    return f.dias.includes(hoy) && h >= f.ini && h < f.fin;
+  }
+  const finde = now.getDay()===0 || now.getDay()===6;
+  return now >= new Date(f.desde) && now < new Date(f.hasta) && (finde || h >= 16 || h < 7);
+}
+
+function renderHorarios(now){
+  const tgu = document.getElementById('horarios-tgu');
+  const sps = document.getElementById('horarios-sps');
+  if(!tgu || !sps) return;
+  const vigente = now < new Date(HORARIOS_OCULTAR);
+  sps.style.display = vigente ? '' : 'none';
+  const html = !vigente ? '' : '<div class="hf-card"><div class="hf-head">Horarios de Navidad y Año Nuevo — Tegucigalpa</div>' +
+    HORARIOS_FIESTAS.map(g => `<div class="hf-grupo">${g.grupo}</div>` + g.filas.map(f => {
+      const on = turnoFiestaActivo(f, now);
+      return `<div class="hf-fila${on?' activo':''}"><span>${f.fecha}</span><span>${f.hora}</span><span class="hf-tec">${f.tecnico}${on?'<span class="hf-ahora">En turno</span>':''}</span></div>`;
+    }).join('')).join('') + '</div>';
+  if(html !== horariosHTML){ horariosHTML = html; tgu.innerHTML = html; }
+}
+
 /* RELOJ */
 function updateClock(){
   const now = new Date();
@@ -2848,6 +2906,7 @@ function updateClock(){
     dateEl.textContent = fecha;
   }
   updateShiftIndicator(now);
+  renderHorarios(now);
 }
 
 function updateShiftIndicator(now){
